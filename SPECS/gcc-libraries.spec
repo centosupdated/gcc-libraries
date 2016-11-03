@@ -1,9 +1,9 @@
-%global DATE 20150716
-%global SVNREV 225895
-%global gcc_version 5.2.1
+%global DATE 20160406
+%global SVNREV 234777
+%global gcc_version 5.3.1
 # Note, gcc_release must be integer, if you want to add suffixes to
 # %{release}, append them after %{gcc_release} on Release: line.
-%global gcc_release 2
+%global gcc_release 3
 %global mpc_version 0.8.1
 %global _unpackaged_files_terminate_build 0
 %global multilib_64_archs sparc64 ppc64 s390x x86_64
@@ -19,10 +19,19 @@
 %ifarch x86_64
 %global multilib_32_arch i686
 %endif
+%ifarch aarch64
+%if 0%{?rhel} >= 7
+%global build_libatomic 1
+%else
+%global build_libatomic 0
+%endif
+%endif
+%ifnarch aarch64
 %if 0%{?rhel} >= 7
 %global build_libatomic 0
 %else
 %global build_libatomic 1
+%endif
 %endif
 %if 0%{?rhel} >= 7
 %global build_libitm 0
@@ -130,7 +139,7 @@ BuildRequires: libmpc-devel >= 0.8.1
 %endif
 Requires(post): /sbin/install-info
 Requires(preun): /sbin/install-info
-ExclusiveArch: %{ix86} x86_64 ppc ppc64 s390 s390x
+ExclusiveArch: %{ix86} x86_64 ppc ppc64 s390 s390x aarch64
 
 %global oformat %{nil}
 %global oformat2 %{nil}
@@ -159,6 +168,9 @@ ExclusiveArch: %{ix86} x86_64 ppc ppc64 s390 s390x
 %ifarch ia64
 %global oformat OUTPUT_FORMAT(elf64-ia64-little)
 %endif
+%ifarch ppc64le
+%global oformat OUTPUT_FORMAT(elf64-powerpcle)
+%endif
 
 Patch0: gcc5-hack.patch
 Patch1: gcc5-java-nomulti.patch
@@ -168,15 +180,16 @@ Patch4: gcc5-i386-libgomp.patch
 Patch5: gcc5-sparc-config-detection.patch
 Patch6: gcc5-libgomp-omp_h-multilib.patch
 Patch7: gcc5-libtool-no-rpath.patch
-Patch12: gcc5-no-add-needed.patch
-Patch15: gcc5-pr65689.patch
-Patch16: gcc5-libgo-p224.patch
+Patch11: gcc5-no-add-needed.patch
+Patch12: gcc5-libgo-p224.patch
+Patch15: gcc5-rh1279639.patch
 
 #Patch1000: gcc5-libstdc++-compat.patch
 #Patch1001: gcc5-libgfortran-compat.patch
 Patch1002: gcc5-alt-compat-test.patch
 #Patch1003: gcc5-libquadmath-compat.patch
 Patch1004: gcc5-libstdc++44-xfail.patch
+Patch1005: gcc5-rh1118870.patch
 Patch1100: gcc5-htm-in-asm.patch
 
 %if 0%{?rhel} >= 7
@@ -254,10 +267,10 @@ which is used for -fcheck-pointer-bounds -mmpx instrumented programs.
 %patch5 -p0 -b .sparc-config-detection~
 %patch6 -p0 -b .libgomp-omp_h-multilib~
 %patch7 -p0 -b .libtool-no-rpath~
-%patch12 -p0 -b .no-add-needed~
-%patch15 -p0 -b .pr65689~
-%patch16 -p0 -b .libgo-p224~
+%patch11 -p0 -b .no-add-needed~
+%patch12 -p0 -b .libgo-p224~
 rm -f libgo/go/crypto/elliptic/p224{,_test}.go
+%patch15 -p0 -b .rh1279639~
 
 # nonshared stuff not ready yet for DTS4
 #%patch1000 -p0 -b .libstdc++-compat~
@@ -278,6 +291,7 @@ rm -f libgo/go/crypto/elliptic/p224{,_test}.go
 #%if 0%{?rhel} == 6
 #%patch1004 -p0 -b .libstdc++44-xfail~
 #%endif
+%patch1005 -p0 -b .rh1118870~
 %patch1100 -p0 -b .gcc5-htm-in-asm~
 
 %if 0%{?rhel} == 6
@@ -292,6 +306,8 @@ cp -a libstdc++-v3/config/cpu/i{4,3}86/opt
 ./contrib/gcc_update --touch
 
 LC_ALL=C sed -i -e 's/\xa0/ /' gcc/doc/options.texi
+
+sed -i -e 's/Common Driver Var(flag_report_bug)/& Init(1)/' gcc/common.opt
 
 %ifarch ppc
 if [ -d libstdc++-v3/config/abi/post/powerpc64-linux-gnu ]; then
@@ -315,7 +331,7 @@ cd obj-%{gcc_target_platform}
 mkdir mpc mpc-install
 cd mpc
 ../../mpc-%{mpc_version}/configure --disable-shared \
-  CFLAGS="${CFLAGS:-%optflags}" CXXFLAGS="${CXXFLAGS:-%optflags}" \
+  CFLAGS="${CFLAGS:-%optflags} -fPIC" CXXFLAGS="${CXXFLAGS:-%optflags} -fPIC" \
   --prefix=`cd ..; pwd`/mpc-install
 make %{?_smp_mflags}
 make install
@@ -372,7 +388,11 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 	../configure --prefix=%{_prefix} --mandir=%{_mandir} --infodir=%{_infodir} \
 	--with-bugurl=http://bugzilla.redhat.com/bugzilla --disable-bootstrap \
 	--enable-shared --enable-threads=posix --enable-checking=release \
+%ifarch ppc64le
+	--enable-targets=powerpcle-linux --disable-multilib \
+%else
 	--enable-multilib \
+%endif
 	--with-system-zlib --enable-__cxa_atexit --disable-libunwind-exceptions \
 	--enable-gnu-unique-object \
 	--enable-linker-build-id \
@@ -384,6 +404,10 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 	--disable-initfini-array \
 %endif
 	--disable-libgcj \
+%if 0%{rhel} < 8
+	--with-default-libstdcxx-abi=gcc4-compatible \
+%endif
+	--without-isl \
 %if %{build_libmpx}
 	--enable-libmpx \
 %else
@@ -416,11 +440,16 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 %ifarch sparc sparcv9
 	--host=%{gcc_target_platform} --build=%{gcc_target_platform} --target=%{gcc_target_platform} --with-cpu=v7
 %endif
-%ifarch ppc ppc64 ppc64le ppc64p7
+%ifarch ppc ppc64 ppc64p7
 %if 0%{?rhel} >= 7
 	--with-cpu-32=power7 --with-tune-32=power7 --with-cpu-64=power7 --with-tune-64=power7 \
 %else
 	--with-cpu-32=power4 --with-tune-32=power6 --with-cpu-64=power4 --with-tune-64=power6 \
+%endif
+%endif
+%ifarch ppc64le
+%if 0%{?rhel} >= 7
+	--with-cpu-32=power8 --with-tune-32=power8 --with-cpu-64=power8 --with-tune-64=power8 \
 %endif
 %endif
 %ifarch ppc
@@ -532,7 +561,7 @@ ln -sf libgcc_s.so.1 gcc/libgcc_s.so
 cd obj-%{gcc_target_platform}
 
 # run the tests.
-make %{?_smp_mflags} -k check-target-lib{itm,atomic} RUNTESTFLAGS="--target_board=unix/'{,-fstack-protector}'" || :
+make %{?_smp_mflags} -k check RUNTESTFLAGS="--target_board=unix/'{,-fstack-protector}'" || :
 ( LC_ALL=C ../contrib/test_summary -t || : ) 2>&1 | sed -n '/^cat.*EOF/,/^EOF/{/^cat.*EOF/d;/^EOF/d;/^LAST_UPDATED:/d;p;}' > testresults
 echo ====================TESTING=========================
 cat testresults
@@ -631,6 +660,16 @@ fi
 %endif
 
 %changelog
+* Tue Aug 23 2016 Marek Polacek <polacek@redhat.com> 5.3.1-3.1
+- run the whole testsuite
+
+* Fri Aug 05 2016 Marek Polacek <polacek@redhat.com> 5.3.1-2.1
+- enable libatomic on aarch64 (#1362438)
+- enable libcilkrts and libmpx testsuites
+
+* Tue May 10 2016 Marek Polacek <polacek@redhat.com> 5.3.1-1.1
+- update from DTS gcc-5.3.1-6.1 (#1265252)
+
 * Mon Jul 20 2015 Marek Polacek <polacek@redhat.com> 5.2.1-2.1
 - don't build libatomic and libitm for RHEL7
 
