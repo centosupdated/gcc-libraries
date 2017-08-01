@@ -1,9 +1,10 @@
-%global DATE 20160406
-%global SVNREV 234777
-%global gcc_version 5.3.1
+%global DATE 20170526
+%global SVNREV 248505
+%global gcc_version 7.1.1
+%global gcc_major 7
 # Note, gcc_release must be integer, if you want to add suffixes to
 # %{release}, append them after %{gcc_release} on Release: line.
-%global gcc_release 3
+%global gcc_release 2
 %global mpc_version 0.8.1
 %global _unpackaged_files_terminate_build 0
 %global multilib_64_archs sparc64 ppc64 s390x x86_64
@@ -18,6 +19,16 @@
 %endif
 %ifarch x86_64
 %global multilib_32_arch i686
+%endif
+%ifarch %{ix86} x86_64 ia64
+%global build_libquadmath 1
+%else
+%global build_libquadmath 0
+%endif
+%ifarch %{ix86} x86_64
+%global build_libcilkrts 1
+%else
+%global build_libcilkrts 0
 %endif
 %ifarch aarch64
 %if 0%{?rhel} >= 7
@@ -38,28 +49,18 @@
 %else
 %global build_libitm 1
 %endif
-%ifarch %{ix86} x86_64
-%global build_libcilkrts 1
-%else
-%global build_libcilkrts 0
-%endif
-%ifarch %{ix86} x86_64
-%global build_libmpx 1
-%else
-%global build_libmpx 0
-%endif
-%ifarch %{ix86} x86_64 ppc ppc64 ppc64le ppc64p7 s390 s390x %{arm} aarch64
+%ifarch %{ix86} x86_64 ppc ppc64 ppc64le ppc64p7 s390 s390x %{arm} aarch64 %{mips}
 %global attr_ifunc 1
 %else
 %global attr_ifunc 0
 %endif
 Summary: GCC runtime libraries
 Name: gcc-libraries
-Provides: libatomic libitm libcilkrts libmpx
+Provides: libatomic libitm libcilkrts libgfortran4
 Obsoletes: libitm
 
 Version: %{gcc_version}
-Release: %{gcc_release}.1%{?dist}
+Release: %{gcc_release}.2.1%{?dist}
 # libgcc, libgfortran, libmudflap, libgomp, libstdc++ and crtstuff have
 # GCC Runtime Exception.
 License: GPLv3+ and GPLv3+ with exceptions and GPLv2+ with exceptions and LGPLv2+ and BSD
@@ -81,7 +82,9 @@ BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 # Need binutils which support --build-id >= 2.17.50.0.17-3
 # Need binutils which support %gnu_unique_object >= 2.19.51.0.14
 # Need binutils which support .cfi_sections >= 2.19.51.0.14-33
-BuildRequires: binutils >= 2.19.51.0.14-33
+# Need binutils which support --no-add-needed >= 2.20.51.0.2-12
+# Need binutils which support -plugin
+BuildRequires: binutils >= 2.24
 # While gcc doesn't include statically linked binaries, during testing
 # -static is used several times.
 BuildRequires: glibc-static
@@ -90,7 +93,6 @@ BuildRequires: /usr/bin/pod2man
 %if 0%{?rhel} >= 7
 BuildRequires: texinfo-tex
 %endif
-#BuildRequires: systemtap-sdt-devel >= 1.3
 # For VTA guality testing
 BuildRequires: gdb
 # Make sure pthread.h doesn't contain __thread tokens
@@ -119,10 +121,12 @@ BuildRequires: libunwind >= 0.98
 # Need binutils that support .weakref
 # Need binutils that supports --hash-style=gnu
 # Need binutils that support mffgpr/mftgpr
-# Need binutils which support --build-id >= 2.17.50.0.17-3
-# Need binutils which support %gnu_unique_object >= 2.19.51.0.14
-# Need binutils which support .cfi_sections >= 2.19.51.0.14-33
-Requires: binutils >= 2.19.51.0.14-33
+# Need binutils that support --build-id
+# Need binutils that support %gnu_unique_object
+# Need binutils that support .cfi_sections
+# Need binutils that support --no-add-needed
+# Need binutils that support -plugin
+Requires: binutils >= 2.24
 # Make sure gdb will understand DW_FORM_strp
 Conflicts: gdb < 5.1-2
 Requires: glibc-devel >= 2.2.90-12
@@ -139,7 +143,7 @@ BuildRequires: libmpc-devel >= 0.8.1
 %endif
 Requires(post): /sbin/install-info
 Requires(preun): /sbin/install-info
-ExclusiveArch: %{ix86} x86_64 ppc ppc64 s390 s390x aarch64
+ExclusiveArch: %{ix86} x86_64 ppc ppc64 ppc64le s390 s390x aarch64
 
 %global oformat %{nil}
 %global oformat2 %{nil}
@@ -172,25 +176,23 @@ ExclusiveArch: %{ix86} x86_64 ppc ppc64 s390 s390x aarch64
 %global oformat OUTPUT_FORMAT(elf64-powerpcle)
 %endif
 
-Patch0: gcc5-hack.patch
-Patch1: gcc5-java-nomulti.patch
-Patch2: gcc5-ppc32-retaddr.patch
-Patch3: gcc5-rh330771.patch
-Patch4: gcc5-i386-libgomp.patch
-Patch5: gcc5-sparc-config-detection.patch
-Patch6: gcc5-libgomp-omp_h-multilib.patch
-Patch7: gcc5-libtool-no-rpath.patch
-Patch11: gcc5-no-add-needed.patch
-Patch12: gcc5-libgo-p224.patch
-Patch15: gcc5-rh1279639.patch
+Patch0: gcc7-hack.patch
+Patch1: gcc7-ppc32-retaddr.patch
+Patch2: gcc7-i386-libgomp.patch
+Patch3: gcc7-sparc-config-detection.patch
+Patch4: gcc7-libgomp-omp_h-multilib.patch
+Patch5: gcc7-libtool-no-rpath.patch
+Patch6: gcc7-isl-dl.patch
+Patch7: gcc7-libstdc++-docs.patch
+Patch8: gcc7-no-add-needed.patch
+Patch9: gcc7-aarch64-async-unw-tables.patch
+Patch10: gcc7-foffload-default.patch
+Patch11: gcc7-Wno-format-security.patch
+Patch12: gcc7-pr80725.patch
 
-#Patch1000: gcc5-libstdc++-compat.patch
-#Patch1001: gcc5-libgfortran-compat.patch
-Patch1002: gcc5-alt-compat-test.patch
-#Patch1003: gcc5-libquadmath-compat.patch
-Patch1004: gcc5-libstdc++44-xfail.patch
-Patch1005: gcc5-rh1118870.patch
-Patch1100: gcc5-htm-in-asm.patch
+Patch1002: gcc7-alt-compat-test.patch
+Patch1005: gcc7-rh1118870.patch
+Patch1100: gcc7-htm-in-asm.patch
 
 %if 0%{?rhel} >= 7
 %global nonsharedver 48
@@ -253,6 +255,21 @@ Requires(preun): /sbin/install-info
 This package contains the Memory Protection Extensions runtime libraries
 which is used for -fcheck-pointer-bounds -mmpx instrumented programs.
 
+%package -n libgfortran4
+Summary: Fortran runtime
+Group: System Environment/Libraries
+Autoreq: true
+%if %{build_libquadmath}
+Requires: libquadmath
+%endif
+%if "%{version}" != "%{gcc_version}"
+Provides: libgfortran = %{gcc_provides}
+%endif
+
+%description -n libgfortran4
+This package contains Fortran shared library which is needed to run
+Fortran dynamically linked programs.
+
 %prep
 %if 0%{?rhel} >= 7
 %setup -q -n gcc-%{version}-%{DATE}
@@ -260,21 +277,19 @@ which is used for -fcheck-pointer-bounds -mmpx instrumented programs.
 %setup -q -n gcc-%{version}-%{DATE} -a 1
 %endif
 %patch0 -p0 -b .hack~
-%patch1 -p0 -b .java-nomulti~
-%patch2 -p0 -b .ppc32-retaddr~
-%patch3 -p0 -b .rh330771~
-%patch4 -p0 -b .i386-libgomp~
-%patch5 -p0 -b .sparc-config-detection~
-%patch6 -p0 -b .libgomp-omp_h-multilib~
-%patch7 -p0 -b .libtool-no-rpath~
-%patch11 -p0 -b .no-add-needed~
-%patch12 -p0 -b .libgo-p224~
-rm -f libgo/go/crypto/elliptic/p224{,_test}.go
-%patch15 -p0 -b .rh1279639~
+%patch1 -p0 -b .ppc32-retaddr~
+%patch2 -p0 -b .i386-libgomp~
+%patch3 -p0 -b .sparc-config-detection~
+%patch4 -p0 -b .libgomp-omp_h-multilib~
+%patch5 -p0 -b .libtool-no-rpath~
+%patch8 -p0 -b .no-add-needed~
+%patch9 -p0 -b .aarch64-async-unw-tables~
+%patch10 -p0 -b .foffload-default~
+%patch11 -p0 -b .Wno-format-security~
+%patch12 -p0 -b .pr80725~
 
-# nonshared stuff not ready yet for DTS4
-#%patch1000 -p0 -b .libstdc++-compat~
-#%patch1001 -p0 -b .libgfortran-compat~
+sed -i -e 's/ -Wl,-z,nodlopen//g' gcc/ada/gcc-interface/Makefile.in
+
 %ifarch %{ix86} x86_64
 %if 0%{?rhel} < 7
 # On i?86/x86_64 there are some incompatibilities in _Decimal* as well as
@@ -283,16 +298,8 @@ rm -f libgo/go/crypto/elliptic/p224{,_test}.go
 %endif
 %endif
 
-#%if 0%{?rhel} < 7
-#%patch1003 -p0 -b .libquadmath-compat~
-#%endif
-
-# We probably don't care about libstdc++ testsuite here.
-#%if 0%{?rhel} == 6
-#%patch1004 -p0 -b .libstdc++44-xfail~
-#%endif
 %patch1005 -p0 -b .rh1118870~
-%patch1100 -p0 -b .gcc5-htm-in-asm~
+%patch1100 -p0 -b .gcc6-htm-in-asm~
 
 %if 0%{?rhel} == 6
 # Default to -gdwarf-3 rather than -gdwarf-4
@@ -386,17 +393,13 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 	XCFLAGS="$OPT_FLAGS" TCFLAGS="$OPT_FLAGS" \
 	GCJFLAGS="$OPT_FLAGS" \
 	../configure --prefix=%{_prefix} --mandir=%{_mandir} --infodir=%{_infodir} \
-	--with-bugurl=http://bugzilla.redhat.com/bugzilla --disable-bootstrap \
+	--with-bugurl=http://bugzilla.redhat.com/bugzilla --enable-bootstrap \
 	--enable-shared --enable-threads=posix --enable-checking=release \
-%ifarch ppc64le
-	--enable-targets=powerpcle-linux --disable-multilib \
-%else
-	--enable-multilib \
-%endif
+	--enable-multilib --disable-libsanitizer \
 	--with-system-zlib --enable-__cxa_atexit --disable-libunwind-exceptions \
 	--enable-gnu-unique-object \
 	--enable-linker-build-id \
-	--enable-languages=c,c++,lto \
+	--enable-languages=c,c++,lto,fortran \
 	--enable-plugin --with-linker-hash-style=gnu \
 %if 0%{?rhel} >= 7
 	--enable-initfini-array \
@@ -404,15 +407,6 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 	--disable-initfini-array \
 %endif
 	--disable-libgcj \
-%if 0%{rhel} < 8
-	--with-default-libstdcxx-abi=gcc4-compatible \
-%endif
-	--without-isl \
-%if %{build_libmpx}
-	--enable-libmpx \
-%else
-	--disable-libmpx \
-%endif
 	--without-ppl --without-cloog \
 %if 0%{?rhel} < 7
 	--with-mpc=`pwd`/mpc-install \
@@ -440,16 +434,11 @@ CC="$CC" CXX="$CXX" CFLAGS="$OPT_FLAGS" \
 %ifarch sparc sparcv9
 	--host=%{gcc_target_platform} --build=%{gcc_target_platform} --target=%{gcc_target_platform} --with-cpu=v7
 %endif
-%ifarch ppc ppc64 ppc64p7
+%ifarch ppc ppc64 ppc64le ppc64p7
 %if 0%{?rhel} >= 7
 	--with-cpu-32=power7 --with-tune-32=power7 --with-cpu-64=power7 --with-tune-64=power7 \
 %else
 	--with-cpu-32=power4 --with-tune-32=power6 --with-cpu-64=power4 --with-tune-64=power6 \
-%endif
-%endif
-%ifarch ppc64le
-%if 0%{?rhel} >= 7
-	--with-cpu-32=power8 --with-tune-32=power8 --with-cpu-64=power8 --with-tune-64=power8 \
 %endif
 %endif
 %ifarch ppc
@@ -475,7 +464,11 @@ GCJFLAGS="$OPT_FLAGS" make %{?_smp_mflags} BOOT_CFLAGS="$OPT_FLAGS"
 
 # Copy various doc files here and there
 cd ..
-mkdir -p rpm.doc/libatomic rpm.doc/libitm rpm.doc/libcilkrts rpm.doc/libmpx
+mkdir -p rpm.doc/gfortran rpm.doc/libatomic rpm.doc/libitm rpm.doc/libcilkrts rpm.doc/libmpx
+
+(cd libgfortran; for i in ChangeLog*; do
+	cp -p $i ../rpm.doc/gfortran/$i.libgfortran
+done)
 
 %if %{build_libitm}
 (cd libitm; for i in ChangeLog*; do
@@ -492,12 +485,6 @@ done)
 %if %{build_libcilkrts}
 (cd libcilkrts; for i in ChangeLog*; do
 	cp -p $i ../rpm.doc/libcilkrts/$i.libcilkrts
-done)
-%endif
-
-%if %{build_libmpx}
-(cd libmpx; for i in ChangeLog*; do
-	cp -p $i ../rpm.doc/libmpx/$i.libmpx
 done)
 %endif
 
@@ -546,12 +533,29 @@ cp -a temp/usr/%{_lib}/libcilkrts.so.5* %{buildroot}%{_prefix}/%{_lib}/
 cd ../..
 %endif
 
-%if %{build_libmpx}
-cd %{gcc_target_platform}/libmpx/
+%if %{build_libquadmath}
+cd %{gcc_target_platform}/libquadmath/
 mkdir temp
 make install DESTDIR=`pwd`/temp
-cp -a temp/usr/%{_lib}/libmpx.so.* %{buildroot}%{_prefix}/%{_lib}/
+cp -a temp/usr/%{_lib}/libquadmath.so.0* %{buildroot}%{_prefix}/%{_lib}/
 cd ../..
+%endif
+
+cd %{gcc_target_platform}/libgfortran/
+mkdir temp
+%if %{build_libquadmath}
+# It needs to find libquadmath.so.
+export LIBRARY_PATH=`pwd`/../../%{gcc_target_platform}/libquadmath/temp/usr/%{_lib}
+%endif
+make install DESTDIR=`pwd`/temp
+cp -a temp/usr/%{_lib}/libgfortran.so.4* %{buildroot}%{_prefix}/%{_lib}/
+cd ../..
+
+
+# Remove binaries we will not be including, so that they don't end up in
+# gcc-libraries-debuginfo.
+%if 0%{?rhel} >= 7
+rm -f %{buildroot}%{_prefix}/%{_lib}/libquadmath.so*
 %endif
 
 rm -f gcc/libgcc_s.so
@@ -561,7 +565,11 @@ ln -sf libgcc_s.so.1 gcc/libgcc_s.so
 cd obj-%{gcc_target_platform}
 
 # run the tests.
+%ifnarch ppc64le
 make %{?_smp_mflags} -k check RUNTESTFLAGS="--target_board=unix/'{,-fstack-protector}'" || :
+%else
+make %{?_smp_mflags} -k check || :
+%endif
 ( LC_ALL=C ../contrib/test_summary -t || : ) 2>&1 | sed -n '/^cat.*EOF/,/^EOF/{/^cat.*EOF/d;/^EOF/d;/^LAST_UPDATED:/d;p;}' > testresults
 echo ====================TESTING=========================
 cat testresults
@@ -598,6 +606,15 @@ if [ -f %{_infodir}/libcilkrts.info.gz ]; then
     --info-dir=%{_infodir} %{_infodir}/libcilkrts.info.gz || :
 fi
 
+%post -n libgfortran4
+/sbin/ldconfig
+if [ -f %{_infodir}/libgfortran.info.gz ]; then
+  /sbin/install-info \
+    --info-dir=%{_infodir} %{_infodir}/libgfortran.info.gz || :
+fi
+
+%post -n libmpx -p /sbin/ldconfig
+
 %preun -n libitm
 if [ $1 = 0 -a -f %{_infodir}/libitm.info.gz ]; then
   /sbin/install-info --delete \
@@ -608,6 +625,12 @@ fi
 if [ $1 = 0 -a -f %{_infodir}/libatomic.info.gz ]; then
   /sbin/install-info --delete \
     --info-dir=%{_infodir} %{_infodir}/libatomic.info.gz || :
+fi
+
+%preun -n libgfortran4
+if [ $1 = 0 -a -f %{_infodir}/libgfortran.info.gz ]; then
+  /sbin/install-info --delete \
+    --info-dir=%{_infodir} %{_infodir}/libgfortran.info.gz || :
 fi
 
 %preun -n libcilkrts
@@ -622,7 +645,7 @@ fi
 
 %postun -n libcilkrts -p /sbin/ldconfig
 
-%post -n libmpx -p /sbin/ldconfig
+%postun -n libgfortran4 -p /sbin/ldconfig
 
 %postun -n libmpx -p /sbin/ldconfig
 
@@ -651,30 +674,54 @@ fi
 %doc gcc/COPYING3 COPYING.RUNTIME rpm.doc/libcilkrts/*
 %endif
 
-%if %{build_libmpx}
-%files -n libmpx
+%files -n libgfortran4
 %defattr(-,root,root,-)
-%{_prefix}/%{_lib}/libmpx.so.*
+%{_prefix}/%{_lib}/libgfortran.so.4*
 
-%doc gcc/COPYING3 COPYING.RUNTIME rpm.doc/libmpx/*
-%endif
+%doc gcc/COPYING3 COPYING.RUNTIME rpm.doc/gfortran/*
 
 %changelog
-* Tue Aug 23 2016 Marek Polacek <polacek@redhat.com> 5.3.1-3.1
-- run the whole testsuite
+* Tue Jun 20 2017 Marek Polacek <polacek@redhat.com> 7.1.1-2.2.1
+- don't run make check with -fstack-protector on ppc64le
 
-* Fri Aug 05 2016 Marek Polacek <polacek@redhat.com> 5.3.1-2.1
-- enable libatomic on aarch64 (#1362438)
-- enable libcilkrts and libmpx testsuites
+* Thu Jun 15 2017 Marek Polacek <polacek@redhat.com> 7.1.1-2.1.1
+- bump gcc_release (DTS7 gcc-gfortran requires libgfortran4 >= 7.1.1-2)
 
-* Tue May 10 2016 Marek Polacek <polacek@redhat.com> 5.3.1-1.1
-- update from DTS gcc-5.3.1-6.1 (#1265252)
+* Mon Jun 12 2017 Marek Polacek <polacek@redhat.com> 7.1.1-1.2.1
+- remove libquadmath.so.* so that it doesn't end up in debuginfo
 
-* Mon Jul 20 2015 Marek Polacek <polacek@redhat.com> 5.2.1-2.1
-- don't build libatomic and libitm for RHEL7
+* Mon Jun  5 2017 Marek Polacek <polacek@redhat.com> 7.1.1-1.1.1
+- rename libgfortran2 to libgfortran4
+- update from Fedora gcc-7.1.1-2.fc27
+ 
+* Wed May 24 2017 Marek Polacek <polacek@redhat.com> 7.0.1-4.2.1
+- also build on ppc64le
 
-* Mon Jul 20 2015 Marek Polacek <polacek@redhat.com> 5.2.1-1.1
-- update from DTS gcc-5.2.1-1
+* Mon Mar 20 2017 Marek Polacek <polacek@redhat.com> 7.0.1-4.1.1
+- also build on aarch64
+- drop libitm
+- only enable libatomic for aarch64
+
+* Fri Mar 17 2017 Marek Polacek <polacek@redhat.com> 7.0.1-3.1.1
+- drop libquadmath and rename libgfortran to libgfortran2
+
+* Wed Mar 15 2017 Marek Polacek <polacek@redhat.com> 7.0.1-2.1.1
+- also include the libquadmath subpackage
+
+* Tue Mar 14 2017 Marek Polacek <polacek@redhat.com> 7.0.1-1.1.1
+- update from Fedora 7.0.1-0.12.fc26 (#1412815)
+- add the libgfortran subpackage
+
+* Wed Oct 19 2016 Marek Polacek <polacek@redhat.com> 6.2.1-1.1.1
+- update from DTS 6.2.1 (#1265255)
+
+* Tue Oct 18 2016 Marek Polacek <polacek@redhat.com> 5.3.1-1.1.1
+- update from DTS 5.3.1 (#1265255)
+- run the whole testsuite (because of Cilk+)
+
+* Tue Dec 15 2015 Marek Polacek <polacek@redhat.com> 5.2.1-2.1.1
+- update from DTS 5.2.1-2 (#1265253)
+- drop libmpx (#1275357)
 
 * Fri Apr 10 2015 Marek Polacek <polacek@redhat.com> 5.0.0-1.1.1
 - update from Fedora gcc-5.0.0-0.21.fc22
